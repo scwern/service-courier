@@ -9,6 +9,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"service-courier/internal/config"
+	"service-courier/internal/db"
+	"service-courier/internal/handler"
+	"service-courier/internal/repository"
 	"service-courier/internal/server"
 	"syscall"
 	"time"
@@ -16,27 +20,38 @@ import (
 
 func main() {
 	log.SetOutput(os.Stdout)
-	err := godotenv.Load()
-	if err != nil {
+	if err := godotenv.Load(); err != nil {
 		log.Println(".env file not found, using environment variables")
 	}
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "3000"
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err)
 	}
+
+	dbCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	pool, err := db.NewPostgresPool(dbCtx, cfg.Postgres)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
 
 	portFlag := flag.String("port", "", "server port")
 	flag.Parse()
 
 	if *portFlag != "" {
-		port = *portFlag
+		cfg.HTTP.Port = *portFlag
 	}
 
-	router := server.NewRouter()
+	courierRepo := repository.NewCourierRepository(pool)
+	courierHandler := handler.NewCourierHandler(courierRepo)
+
+	router := server.NewRouter(courierHandler)
 
 	srv := &http.Server{
-		Addr:    ":" + port,
+		Addr:    ":" + cfg.HTTP.Port,
 		Handler: router,
 	}
 
