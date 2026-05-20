@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"github.com/go-chi/chi/v5"
@@ -10,17 +11,23 @@ import (
 	"net/http"
 	"service-courier/internal/dto"
 	"service-courier/internal/model"
-	"service-courier/internal/repository"
 	"strconv"
 )
 
+type CourierService interface {
+	GetByID(ctx context.Context, id int64) (model.Courier, error)
+	GetAllCouriers(ctx context.Context) ([]model.Courier, error)
+	CreateCourier(ctx context.Context, courier model.Courier) (model.Courier, error)
+	UpdateCourier(ctx context.Context, courier model.UpdateCourier) (model.Courier, error)
+}
+
 type CourierHandler struct {
-	repo     *repository.CourierRepository
+	service  CourierService
 	validate *validator.Validate
 }
 
-func NewCourierHandler(repo *repository.CourierRepository) *CourierHandler {
-	return &CourierHandler{repo: repo, validate: validator.New()}
+func NewCourierHandler(service CourierService) *CourierHandler {
+	return &CourierHandler{service: service, validate: validator.New()}
 }
 
 func (h *CourierHandler) GetByID(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +39,7 @@ func (h *CourierHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	courier, err := h.repo.GetByID(r.Context(), id)
+	courier, err := h.service.GetByID(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "courier not found", http.StatusNotFound)
 		return
@@ -47,7 +54,7 @@ func (h *CourierHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CourierHandler) GetAllCouriers(w http.ResponseWriter, r *http.Request) {
-	couriers, err := h.repo.GetAllCouriers(r.Context())
+	couriers, err := h.service.GetAllCouriers(r.Context())
 	if err != nil {
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
@@ -76,7 +83,7 @@ func (h *CourierHandler) CreateCourier(w http.ResponseWriter, r *http.Request) {
 		Status: req.Status,
 	}
 
-	createdCourier, err := h.repo.CreateCourier(r.Context(), courier)
+	createdCourier, err := h.service.CreateCourier(r.Context(), courier)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -112,7 +119,7 @@ func (h *CourierHandler) UpdateCourier(w http.ResponseWriter, r *http.Request) {
 		Status: req.Status,
 	}
 
-	updatedCourier, err := h.repo.UpdateCourier(r.Context(), update)
+	updatedCourier, err := h.service.UpdateCourier(r.Context(), update)
 	if errors.Is(err, pgx.ErrNoRows) {
 		http.Error(w, "courier not found", http.StatusNotFound)
 		return
