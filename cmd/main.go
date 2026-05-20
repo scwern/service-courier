@@ -14,6 +14,7 @@ import (
 	"service-courier/internal/handler"
 	"service-courier/internal/repository"
 	"service-courier/internal/server"
+	"service-courier/internal/service"
 	"syscall"
 	"time"
 )
@@ -46,7 +47,8 @@ func main() {
 	}
 
 	courierRepo := repository.NewCourierRepository(pool)
-	courierHandler := handler.NewCourierHandler(courierRepo)
+	courierService := service.NewCourierService(courierRepo)
+	courierHandler := handler.NewCourierHandler(courierService)
 
 	router := server.NewRouter(courierHandler)
 

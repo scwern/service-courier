@@ -15,9 +15,11 @@ func NewCourierRepository(pool *pgxpool.Pool) *CourierRepository {
 }
 
 func (r *CourierRepository) GetByID(ctx context.Context, id int64) (model.Courier, error) {
-	query := `SELECT id, name, phone, status 
-				FROM couriers 
-				WHERE id = $1`
+	query := `
+		SELECT id, name, phone, status
+		FROM couriers
+		WHERE id = $1
+	`
 
 	var courier model.Courier
 
@@ -34,9 +36,11 @@ func (r *CourierRepository) GetByID(ctx context.Context, id int64) (model.Courie
 }
 
 func (r *CourierRepository) GetAllCouriers(ctx context.Context) ([]model.Courier, error) {
-	query := `SELECT id, name, phone, status 
-				FROM couriers 
-				ORDER BY id`
+	query := `
+		SELECT id, name, phone, status
+		FROM couriers
+		ORDER BY id
+	`
 
 	rows, err := r.pool.Query(ctx, query)
 	if err != nil {
@@ -66,9 +70,11 @@ func (r *CourierRepository) GetAllCouriers(ctx context.Context) ([]model.Courier
 }
 
 func (r *CourierRepository) CreateCourier(ctx context.Context, courier model.Courier) (model.Courier, error) {
-	query := `INSERT INTO couriers (name, phone, status) 
-				VALUES ($1,$2,$3) 
-				RETURNING id, name, phone, status`
+	query := `
+		INSERT INTO couriers (name, phone, status)
+		VALUES ($1, $2, $3)
+		RETURNING id, name, phone, status
+	`
 
 	var created model.Courier
 
@@ -91,12 +97,16 @@ func (r *CourierRepository) CreateCourier(ctx context.Context, courier model.Cou
 }
 
 func (r *CourierRepository) UpdateCourier(ctx context.Context, courier model.UpdateCourier) (model.Courier, error) {
-	query := `UPDATE couriers
-				SET name = COALESCE($2, name), 
-				    phone = COALESCE($3, phone), 
-				    status = COALESCE($4, status), 
-				    updated_at = now() 
-				WHERE id = $1 RETURNING id, name, phone, status`
+	query := `
+		UPDATE couriers
+		SET
+			name = COALESCE($2, name),
+			phone = COALESCE($3, phone),
+			status = COALESCE($4, status),
+			updated_at = now()
+		WHERE id = $1
+		RETURNING id, name, phone, status
+	`
 
 	var updated model.Courier
 
