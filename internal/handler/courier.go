@@ -78,9 +78,10 @@ func (h *CourierHandler) CreateCourier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	courier := model.Courier{
-		Name:   req.Name,
-		Phone:  req.Phone,
-		Status: req.Status,
+		Name:          req.Name,
+		Phone:         req.Phone,
+		Status:        req.Status,
+		TransportType: req.TransportType,
 	}
 
 	createdCourier, err := h.service.CreateCourier(r.Context(), courier)
@@ -113,10 +114,11 @@ func (h *CourierHandler) UpdateCourier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	update := model.UpdateCourier{
-		ID:     req.ID,
-		Name:   req.Name,
-		Phone:  req.Phone,
-		Status: req.Status,
+		ID:            req.ID,
+		Name:          req.Name,
+		Phone:         req.Phone,
+		Status:        req.Status,
+		TransportType: req.TransportType,
 	}
 
 	updatedCourier, err := h.service.UpdateCourier(r.Context(), update)

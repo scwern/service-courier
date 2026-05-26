@@ -16,7 +16,7 @@ func NewCourierRepository(pool *pgxpool.Pool) *CourierRepository {
 
 func (r *CourierRepository) GetByID(ctx context.Context, id int64) (model.Courier, error) {
 	query := `
-		SELECT id, name, phone, status
+		SELECT id, name, phone, status, transport_type
 		FROM couriers
 		WHERE id = $1
 	`
@@ -28,6 +28,7 @@ func (r *CourierRepository) GetByID(ctx context.Context, id int64) (model.Courie
 		&courier.Name,
 		&courier.Phone,
 		&courier.Status,
+		&courier.TransportType,
 	)
 	if err != nil {
 		return model.Courier{}, err
@@ -37,7 +38,7 @@ func (r *CourierRepository) GetByID(ctx context.Context, id int64) (model.Courie
 
 func (r *CourierRepository) GetAllCouriers(ctx context.Context) ([]model.Courier, error) {
 	query := `
-		SELECT id, name, phone, status
+		SELECT id, name, phone, status, transport_type
 		FROM couriers
 		ORDER BY id
 	`
@@ -56,6 +57,7 @@ func (r *CourierRepository) GetAllCouriers(ctx context.Context) ([]model.Courier
 			&courier.Name,
 			&courier.Phone,
 			&courier.Status,
+			&courier.TransportType,
 		)
 		if err != nil {
 			return nil, err
@@ -71,9 +73,9 @@ func (r *CourierRepository) GetAllCouriers(ctx context.Context) ([]model.Courier
 
 func (r *CourierRepository) CreateCourier(ctx context.Context, courier model.Courier) (model.Courier, error) {
 	query := `
-		INSERT INTO couriers (name, phone, status)
-		VALUES ($1, $2, $3)
-		RETURNING id, name, phone, status
+		INSERT INTO couriers (name, phone, status, transport_type)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, name, phone, status, transport_type
 	`
 
 	var created model.Courier
@@ -84,11 +86,13 @@ func (r *CourierRepository) CreateCourier(ctx context.Context, courier model.Cou
 		courier.Name,
 		courier.Phone,
 		courier.Status,
+		courier.TransportType,
 	).Scan(
 		&created.ID,
 		&created.Name,
 		&created.Phone,
 		&created.Status,
+		&created.TransportType,
 	)
 	if err != nil {
 		return model.Courier{}, err
@@ -103,9 +107,10 @@ func (r *CourierRepository) UpdateCourier(ctx context.Context, courier model.Upd
 			name = COALESCE($2, name),
 			phone = COALESCE($3, phone),
 			status = COALESCE($4, status),
+			transport_type = COALESCE($5, transport_type),
 			updated_at = now()
 		WHERE id = $1
-		RETURNING id, name, phone, status
+		RETURNING id, name, phone, status, transport_type
 	`
 
 	var updated model.Courier
@@ -117,11 +122,13 @@ func (r *CourierRepository) UpdateCourier(ctx context.Context, courier model.Upd
 		courier.Name,
 		courier.Phone,
 		courier.Status,
+		courier.TransportType,
 	).Scan(
 		&updated.ID,
 		&updated.Name,
 		&updated.Phone,
 		&updated.Status,
+		&updated.TransportType,
 	)
 	if err != nil {
 		return model.Courier{}, err

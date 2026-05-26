@@ -29,6 +29,10 @@ func (s *CourierService) GetAllCouriers(ctx context.Context) ([]model.Courier, e
 }
 
 func (s *CourierService) CreateCourier(ctx context.Context, courier model.Courier) (model.Courier, error) {
+	if courier.TransportType == "" {
+		courier.TransportType = "on_foot"
+	}
+
 	return s.repo.CreateCourier(ctx, courier)
 }
 
