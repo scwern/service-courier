@@ -50,7 +50,12 @@ func main() {
 	courierService := service.NewCourierService(courierRepo)
 	courierHandler := handler.NewCourierHandler(courierService)
 
-	router := server.NewRouter(courierHandler)
+	deliveryRepo := repository.NewDeliveryRepository(pool)
+	deliveryTimeFactory := service.NewDeliveryTimeFactory()
+	deliveryService := service.NewDeliveryService(deliveryRepo, deliveryTimeFactory)
+	deliveryHandler := handler.NewDeliveryHandler(deliveryService)
+
+	router := server.NewRouter(courierHandler, deliveryHandler)
 
 	srv := &http.Server{
 		Addr:    ":" + cfg.HTTP.Port,

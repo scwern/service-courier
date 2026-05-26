@@ -1,0 +1,90 @@
+package service
+
+import (
+	"context"
+	"github.com/jackc/pgx/v5"
+	"service-courier/internal/model"
+	"time"
+)
+
+type DeliveryRepository interface {
+	BeginTx(ctx context.Context) (pgx.Tx, error)
+	TakeAvailableCourier(ctx context.Context, tx pgx.Tx) (model.AssignedCourier, error)
+	CreateDelivery(ctx context.Context, tx pgx.Tx, courierID int64, orderID string, deadline time.Time) (model.DeliveryAssignment, error)
+	FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryUnassignment, error)
+	DeleteDelivery(ctx context.Context, tx pgx.Tx, orderID string) error
+	MarkCourierAvailable(ctx context.Context, tx pgx.Tx, courierID int64) error
+}
+
+type DeadlineFactory interface {
+	Deadline(transportType string, now time.Time) (time.Time, error)
+}
+
+type DeliveryService struct {
+	repo    DeliveryRepository
+	factory DeadlineFactory
+}
+
+func NewDeliveryService(repo DeliveryRepository, factory DeadlineFactory) *DeliveryService {
+	return &DeliveryService{
+		repo:    repo,
+		factory: factory,
+	}
+}
+
+func (s *DeliveryService) Assign(ctx context.Context, orderID string) (model.DeliveryAssignment, error) {
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	courier, err := s.repo.TakeAvailableCourier(ctx, tx)
+	if err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	deadline, err := s.factory.Deadline(courier.TransportType, time.Now())
+	if err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	assignment, err := s.repo.CreateDelivery(ctx, tx, courier.ID, orderID, deadline)
+	if err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	assignment.TransportType = courier.TransportType
+	if err := tx.Commit(ctx); err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	return assignment, nil
+}
+
+func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return model.DeliveryUnassignment{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	unassignment, err := s.repo.FindDeliveryForUpdate(ctx, tx, orderID)
+	if err != nil {
+		return model.DeliveryUnassignment{}, err
+	}
+
+	if err := s.repo.DeleteDelivery(ctx, tx, orderID); err != nil {
+		return model.DeliveryUnassignment{}, err
+	}
+
+	if err := s.repo.MarkCourierAvailable(ctx, tx, unassignment.CourierID); err != nil {
+		return model.DeliveryUnassignment{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.DeliveryUnassignment{}, err
+	}
+
+	return unassignment, nil
+}
