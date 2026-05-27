@@ -68,9 +68,12 @@ func main() {
 		}
 	}()
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-	<-quit
+	appCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	const expiredDeliveryCheckInterval = 10 * time.Second
+	go deliveryService.RunExpiredDeliveryChecker(appCtx, expiredDeliveryCheckInterval)
+	<-appCtx.Done()
 
 	log.Println("Shutting down service-courier")
 
