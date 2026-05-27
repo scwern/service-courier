@@ -22,18 +22,23 @@ func (r *DeliveryRepository) BeginTx(ctx context.Context) (pgx.Tx, error) {
 
 func (r *DeliveryRepository) TakeAvailableCourier(ctx context.Context, tx pgx.Tx) (model.AssignedCourier, error) {
 	query := `
-        UPDATE couriers
-        SET status = 'busy', updated_at = now()
-        WHERE id = (
-            SELECT id
-            FROM couriers
-            WHERE status = 'available'
-            ORDER BY id
-            LIMIT 1
-            FOR UPDATE SKIP LOCKED
-        )
-        RETURNING id, transport_type
-    `
+		UPDATE couriers
+		SET status = 'busy', updated_at = now()
+		WHERE id = (
+			SELECT c.id
+			FROM couriers c
+			LEFT JOIN (
+				SELECT courier_id, COUNT(*) AS delivery_count
+				FROM delivery
+				GROUP BY courier_id
+			) d ON d.courier_id = c.id
+			WHERE c.status = 'available'
+			ORDER BY COALESCE(d.delivery_count, 0), c.id
+			LIMIT 1
+			FOR UPDATE OF c SKIP LOCKED
+		)
+		RETURNING id, transport_type
+	`
 
 	var courier model.AssignedCourier
 
@@ -108,4 +113,43 @@ func (r *DeliveryRepository) MarkCourierAvailable(ctx context.Context, tx pgx.Tx
 
 	_, err := tx.Exec(ctx, query, courierID)
 	return err
+}
+
+func (r *DeliveryRepository) ReleaseExpiredDeliveries(ctx context.Context) (int64, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+
+	updateQuery := `
+		UPDATE couriers
+		SET status = 'available', updated_at = now()
+		WHERE status = 'busy'
+			AND id IN (
+				SELECT courier_id
+				FROM delivery
+				WHERE deadline < now()
+			)
+	`
+
+	tag, err := tx.Exec(ctx, updateQuery)
+	if err != nil {
+		return 0, err
+	}
+
+	deleteQuery := `
+		DELETE FROM delivery
+		WHERE deadline < now()
+	`
+
+	if _, err := tx.Exec(ctx, deleteQuery); err != nil {
+		return 0, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
+
+	return tag.RowsAffected(), nil
 }

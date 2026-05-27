@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"github.com/jackc/pgx/v5"
+	"log"
 	"service-courier/internal/model"
 	"time"
 )
@@ -14,6 +15,7 @@ type DeliveryRepository interface {
 	FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryUnassignment, error)
 	DeleteDelivery(ctx context.Context, tx pgx.Tx, orderID string) error
 	MarkCourierAvailable(ctx context.Context, tx pgx.Tx, courierID int64) error
+	ReleaseExpiredDeliveries(ctx context.Context) (int64, error)
 }
 
 type DeadlineFactory interface {
@@ -87,4 +89,29 @@ func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.D
 	}
 
 	return unassignment, nil
+}
+
+func (s *DeliveryService) ReleaseExpiredDeliveries(ctx context.Context) (int64, error) {
+	return s.repo.ReleaseExpiredDeliveries(ctx)
+}
+
+func (s *DeliveryService) RunExpiredDeliveryChecker(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			released, err := s.ReleaseExpiredDeliveries(ctx)
+			if err != nil {
+				log.Printf("release expired deliveries error: %v", err)
+				continue
+			}
+			if released > 0 {
+				log.Printf("released expired couriers: %d", released)
+			}
+		case <-ctx.Done():
+			return
+		}
+	}
 }
