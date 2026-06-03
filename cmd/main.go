@@ -11,10 +11,13 @@ import (
 	"os/signal"
 	"service-courier/internal/config"
 	"service-courier/internal/db"
+	"service-courier/internal/gateway/order"
 	"service-courier/internal/handler"
 	"service-courier/internal/repository"
 	"service-courier/internal/server"
 	"service-courier/internal/service"
+	"service-courier/internal/worker/expireddelivery"
+	"service-courier/internal/worker/orderpoller"
 	"syscall"
 	"time"
 )
@@ -55,6 +58,14 @@ func main() {
 	deliveryService := service.NewDeliveryService(deliveryRepo, deliveryTimeFactory)
 	deliveryHandler := handler.NewDeliveryHandler(deliveryService)
 
+	orderGateway := order.NewGateway(cfg.OrderService.URL)
+	orderSyncService := service.NewOrderSyncService(
+		orderGateway,
+		deliveryService,
+		time.Now().Add(-cfg.OrderService.PollInterval),
+	)
+	orderPoller := orderpoller.New(orderSyncService, cfg.OrderService.PollInterval)
+
 	router := server.NewRouter(courierHandler, deliveryHandler)
 
 	srv := &http.Server{
@@ -72,7 +83,10 @@ func main() {
 	defer stop()
 
 	const expiredDeliveryCheckInterval = 10 * time.Second
-	go deliveryService.RunExpiredDeliveryChecker(appCtx, expiredDeliveryCheckInterval)
+	expiredDeliveryWorker := expireddelivery.New(deliveryService, expiredDeliveryCheckInterval)
+
+	go expiredDeliveryWorker.Run(appCtx)
+	go orderPoller.Run(appCtx)
 	<-appCtx.Done()
 
 	log.Println("Shutting down service-courier")
