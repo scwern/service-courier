@@ -1,13 +1,16 @@
 package config
 
 import (
-	"github.com/go-playground/validator/v10"
 	"os"
+	"time"
+
+	"github.com/go-playground/validator/v10"
 )
 
 type Config struct {
-	HTTP     HTTPConfig
-	Postgres PostgresConfig
+	HTTP         HTTPConfig
+	Postgres     PostgresConfig
+	OrderService OrderServiceConfig
 }
 
 type HTTPConfig struct {
@@ -22,7 +25,17 @@ type PostgresConfig struct {
 	DB       string `validate:"required"`
 }
 
+type OrderServiceConfig struct {
+	URL          string        `validate:"required"`
+	PollInterval time.Duration `validate:"required"`
+}
+
 func Load() (Config, error) {
+	orderPollInterval, err := time.ParseDuration(getEnv("ORDER_POLL_INTERVAL", "5s"))
+	if err != nil {
+		return Config{}, err
+	}
+
 	cfg := Config{
 		HTTP: HTTPConfig{
 			Port: getEnv("PORT", "3000"),
@@ -34,12 +47,17 @@ func Load() (Config, error) {
 			Password: os.Getenv("POSTGRES_PASSWORD"),
 			DB:       os.Getenv("POSTGRES_DB"),
 		},
+		OrderService: OrderServiceConfig{
+			URL:          getEnv("ORDER_SERVICE_URL", "http://localhost:8080"),
+			PollInterval: orderPollInterval,
+		},
 	}
 
 	validate := validator.New()
 	if err := validate.Struct(cfg); err != nil {
 		return Config{}, err
 	}
+
 	return cfg, nil
 }
 
