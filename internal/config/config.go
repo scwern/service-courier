@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -11,6 +12,7 @@ type Config struct {
 	HTTP         HTTPConfig
 	Postgres     PostgresConfig
 	OrderService OrderServiceConfig
+	Kafka        KafkaConfig
 }
 
 type HTTPConfig struct {
@@ -28,6 +30,13 @@ type PostgresConfig struct {
 type OrderServiceConfig struct {
 	URL          string        `validate:"required"`
 	PollInterval time.Duration `validate:"required"`
+}
+
+type KafkaConfig struct {
+	Brokers  []string `validate:"required,min=1"`
+	Topic    string   `validate:"required"`
+	DLQTopic string   `validate:"required"`
+	GroupID  string   `validate:"required"`
 }
 
 func Load() (Config, error) {
@@ -50,6 +59,12 @@ func Load() (Config, error) {
 		OrderService: OrderServiceConfig{
 			URL:          getEnv("ORDER_SERVICE_URL", "http://localhost:8080"),
 			PollInterval: orderPollInterval,
+		},
+		Kafka: KafkaConfig{
+			Brokers:  strings.Split(getEnv("KAFKA_BROKERS", "localhost:9092"), ","),
+			Topic:    getEnv("KAFKA_ORDER_EVENTS_TOPIC", "order-events"),
+			DLQTopic: getEnv("KAFKA_ORDER_EVENTS_DLQ_TOPIC", "order-events-dlq"),
+			GroupID:  getEnv("KAFKA_CONSUMER_GROUP", "service-courier"),
 		},
 	}
 

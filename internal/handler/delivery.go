@@ -5,15 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/go-playground/validator/v10"
-	"github.com/jackc/pgx/v5"
 	"net/http"
 	"service-courier/internal/dto"
 	"service-courier/internal/model"
+	"service-courier/internal/service"
 )
 
 type DeliveryService interface {
 	Assign(ctx context.Context, orderID string) (model.DeliveryAssignment, error)
-	Unassign(ctx context.Context, orderID string) (model.DeliveryUnassignment, error)
+	Unassign(ctx context.Context, orderID string) (model.DeliveryOrderLink, error)
 }
 
 type DeliveryHandler struct {
@@ -42,7 +42,7 @@ func (h *DeliveryHandler) Assign(w http.ResponseWriter, r *http.Request) {
 	}
 
 	assignment, err := h.service.Assign(r.Context(), req.OrderID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, service.ErrNoAvailableCouriers) {
 		http.Error(w, "no available couriers", http.StatusConflict)
 		return
 	}
@@ -76,7 +76,7 @@ func (h *DeliveryHandler) Unassign(w http.ResponseWriter, r *http.Request) {
 	}
 
 	unassignment, err := h.service.Unassign(r.Context(), req.OrderID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, service.ErrDeliveryNotFound) {
 		http.Error(w, "delivery not found", http.StatusNotFound)
 		return
 	}

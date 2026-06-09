@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"net/http"
 	"net/http/httptest"
 	"service-courier/internal/dto"
 	"service-courier/internal/model"
+	"service-courier/internal/service"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +16,7 @@ import (
 
 type deliveryServiceMock struct {
 	assignFunc   func(ctx context.Context, orderID string) (model.DeliveryAssignment, error)
-	unassignFunc func(ctx context.Context, orderID string) (model.DeliveryUnassignment, error)
+	unassignFunc func(ctx context.Context, orderID string) (model.DeliveryOrderLink, error)
 }
 
 func (m *deliveryServiceMock) Assign(ctx context.Context, orderID string) (model.DeliveryAssignment, error) {
@@ -27,7 +27,7 @@ func (m *deliveryServiceMock) Assign(ctx context.Context, orderID string) (model
 	return m.assignFunc(ctx, orderID)
 }
 
-func (m *deliveryServiceMock) Unassign(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
+func (m *deliveryServiceMock) Unassign(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
 	if m.unassignFunc == nil {
 		panic("unexpected Unassign call")
 	}
@@ -92,12 +92,12 @@ func TestDeliveryHandler_AssignSuccess(t *testing.T) {
 
 func TestDeliveryHandler_UnassignSuccess(t *testing.T) {
 	service := &deliveryServiceMock{
-		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
+		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
 			if orderID != "order-1" {
 				t.Fatalf("expected order id %q, got %q", "order-1", orderID)
 			}
 
-			return model.DeliveryUnassignment{
+			return model.DeliveryOrderLink{
 				CourierID: 10,
 				OrderID:   orderID,
 			}, nil
@@ -175,7 +175,7 @@ func TestDeliveryHandler_AssignValidationError(t *testing.T) {
 func TestDeliveryHandler_AssignNoAvailableCouriers(t *testing.T) {
 	service := &deliveryServiceMock{
 		assignFunc: func(ctx context.Context, orderID string) (model.DeliveryAssignment, error) {
-			return model.DeliveryAssignment{}, pgx.ErrNoRows
+			return model.DeliveryAssignment{}, service.ErrNoAvailableCouriers
 		},
 	}
 	handler := NewDeliveryHandler(service)
@@ -254,8 +254,8 @@ func TestDeliveryHandler_UnassignValidationError(t *testing.T) {
 
 func TestDeliveryHandler_UnassignNotFound(t *testing.T) {
 	service := &deliveryServiceMock{
-		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
-			return model.DeliveryUnassignment{}, pgx.ErrNoRows
+		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
+			return model.DeliveryOrderLink{}, service.ErrDeliveryNotFound
 		},
 	}
 	handler := NewDeliveryHandler(service)
@@ -276,8 +276,8 @@ func TestDeliveryHandler_UnassignNotFound(t *testing.T) {
 
 func TestDeliveryHandler_UnassignServiceError(t *testing.T) {
 	service := &deliveryServiceMock{
-		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
-			return model.DeliveryUnassignment{}, errors.New("service error")
+		unassignFunc: func(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
+			return model.DeliveryOrderLink{}, errors.New("service error")
 		},
 	}
 	handler := NewDeliveryHandler(service)

@@ -22,7 +22,7 @@ type DeliveryAssignment struct {
 	Deadline      time.Time
 }
 
-type DeliveryUnassignment struct {
+type DeliveryOrderLink struct {
 	CourierID int64
 	OrderID   string
 }

@@ -10,14 +10,13 @@ import (
 	"os"
 	"os/signal"
 	"service-courier/internal/config"
+	"service-courier/internal/consumer/kafka"
 	"service-courier/internal/db"
-	"service-courier/internal/gateway/order"
 	"service-courier/internal/handler"
 	"service-courier/internal/repository"
 	"service-courier/internal/server"
 	"service-courier/internal/service"
 	"service-courier/internal/worker/expireddelivery"
-	"service-courier/internal/worker/orderpoller"
 	"syscall"
 	"time"
 )
@@ -58,13 +57,19 @@ func main() {
 	deliveryService := service.NewDeliveryService(deliveryRepo, deliveryTimeFactory)
 	deliveryHandler := handler.NewDeliveryHandler(deliveryService)
 
-	orderGateway := order.NewGateway(cfg.OrderService.URL)
-	orderSyncService := service.NewOrderSyncService(
-		orderGateway,
-		deliveryService,
-		time.Now().Add(-cfg.OrderService.PollInterval),
+	orderEventService := service.NewOrderEventService(deliveryService)
+
+	orderConsumer, err := kafka.NewOrderConsumer(
+		cfg.Kafka.Brokers,
+		cfg.Kafka.Topic,
+		cfg.Kafka.DLQTopic,
+		cfg.Kafka.GroupID,
+		orderEventService,
 	)
-	orderPoller := orderpoller.New(orderSyncService, cfg.OrderService.PollInterval)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer orderConsumer.Close()
 
 	router := server.NewRouter(courierHandler, deliveryHandler)
 
@@ -86,7 +91,18 @@ func main() {
 	expiredDeliveryWorker := expireddelivery.New(deliveryService, expiredDeliveryCheckInterval)
 
 	go expiredDeliveryWorker.Run(appCtx)
-	go orderPoller.Run(appCtx)
+
+	// REST polling from the previous task is no longer relevant.
+	// Left here as a reminder:
+	// orderGateway := order.NewGateway(cfg.OrderService.URL)
+	// orderSyncService := service.NewOrderSyncService(
+	// 	orderGateway,
+	// 	deliveryService,
+	// 	time.Now().Add(-cfg.OrderService.PollInterval),
+	// )
+	// orderPoller := orderpoller.New(orderSyncService, cfg.OrderService.PollInterval)
+	// go orderPoller.Run(appCtx)
+	go orderConsumer.Run(appCtx)
 	<-appCtx.Done()
 
 	log.Println("Shutting down service-courier")

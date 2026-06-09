@@ -2,19 +2,27 @@ package service
 
 import (
 	"context"
+	"errors"
 	"github.com/jackc/pgx/v5"
 	"service-courier/internal/model"
 	"time"
 )
 
+var (
+	ErrNoAvailableCouriers = errors.New("no available couriers")
+	ErrDeliveryNotFound    = errors.New("delivery not found")
+)
+
 type DeliveryRepository interface {
 	BeginTx(ctx context.Context) (pgx.Tx, error)
+	FindDeliveryAssignmentByOrderID(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryAssignment, error)
 	TakeAvailableCourier(ctx context.Context, tx pgx.Tx) (model.AssignedCourier, error)
 	CreateDelivery(ctx context.Context, tx pgx.Tx, courierID int64, orderID string, deadline time.Time) (model.DeliveryAssignment, error)
-	FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryUnassignment, error)
+	FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryOrderLink, error)
 	DeleteDelivery(ctx context.Context, tx pgx.Tx, orderID string) error
 	MarkCourierAvailable(ctx context.Context, tx pgx.Tx, courierID int64) error
 	ReleaseExpiredDeliveries(ctx context.Context) (int64, error)
+	LockOrder(ctx context.Context, tx pgx.Tx, orderID string) error
 }
 
 type DeadlineFactory interface {
@@ -40,8 +48,29 @@ func (s *DeliveryService) Assign(ctx context.Context, orderID string) (model.Del
 	}
 	defer tx.Rollback(ctx)
 
+	if err := s.repo.LockOrder(ctx, tx, orderID); err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	existingAssignment, err := s.repo.FindDeliveryAssignmentByOrderID(ctx, tx, orderID)
+	if err == nil {
+		if err := tx.Commit(ctx); err != nil {
+			return model.DeliveryAssignment{}, err
+		}
+
+		return existingAssignment, nil
+	}
+
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return model.DeliveryAssignment{}, err
+	}
+
 	courier, err := s.repo.TakeAvailableCourier(ctx, tx)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.DeliveryAssignment{}, ErrNoAvailableCouriers
+		}
+
 		return model.DeliveryAssignment{}, err
 	}
 
@@ -63,28 +92,32 @@ func (s *DeliveryService) Assign(ctx context.Context, orderID string) (model.Del
 	return assignment, nil
 }
 
-func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.DeliveryUnassignment, error) {
+func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
 	tx, err := s.repo.BeginTx(ctx)
 	if err != nil {
-		return model.DeliveryUnassignment{}, err
+		return model.DeliveryOrderLink{}, err
 	}
 	defer tx.Rollback(ctx)
 
 	unassignment, err := s.repo.FindDeliveryForUpdate(ctx, tx, orderID)
 	if err != nil {
-		return model.DeliveryUnassignment{}, err
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.DeliveryOrderLink{}, ErrDeliveryNotFound
+		}
+
+		return model.DeliveryOrderLink{}, err
 	}
 
 	if err := s.repo.DeleteDelivery(ctx, tx, orderID); err != nil {
-		return model.DeliveryUnassignment{}, err
+		return model.DeliveryOrderLink{}, err
 	}
 
 	if err := s.repo.MarkCourierAvailable(ctx, tx, unassignment.CourierID); err != nil {
-		return model.DeliveryUnassignment{}, err
+		return model.DeliveryOrderLink{}, err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return model.DeliveryUnassignment{}, err
+		return model.DeliveryOrderLink{}, err
 	}
 
 	return unassignment, nil
@@ -92,4 +125,31 @@ func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.D
 
 func (s *DeliveryService) ReleaseExpiredDeliveries(ctx context.Context) (int64, error) {
 	return s.repo.ReleaseExpiredDeliveries(ctx)
+}
+
+func (s *DeliveryService) Complete(ctx context.Context, orderID string) (model.DeliveryOrderLink, error) {
+	tx, err := s.repo.BeginTx(ctx)
+	if err != nil {
+		return model.DeliveryOrderLink{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	link, err := s.repo.FindDeliveryForUpdate(ctx, tx, orderID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.DeliveryOrderLink{}, ErrDeliveryNotFound
+		}
+
+		return model.DeliveryOrderLink{}, err
+	}
+
+	if err := s.repo.MarkCourierAvailable(ctx, tx, link.CourierID); err != nil {
+		return model.DeliveryOrderLink{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return model.DeliveryOrderLink{}, err
+	}
+
+	return link, nil
 }
