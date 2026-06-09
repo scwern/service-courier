@@ -73,7 +73,7 @@ func (r *DeliveryRepository) CreateDelivery(ctx context.Context, tx pgx.Tx, cour
 	return assignment, nil
 }
 
-func (r *DeliveryRepository) FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryUnassignment, error) {
+func (r *DeliveryRepository) FindDeliveryForUpdate(ctx context.Context, tx pgx.Tx, orderID string) (model.DeliveryOrderLink, error) {
 	query := `
 		SELECT courier_id, order_id
 		FROM delivery
@@ -81,17 +81,45 @@ func (r *DeliveryRepository) FindDeliveryForUpdate(ctx context.Context, tx pgx.T
 		FOR UPDATE
 	`
 
-	var unassignment model.DeliveryUnassignment
+	var link model.DeliveryOrderLink
 
 	err := tx.QueryRow(ctx, query, orderID).Scan(
-		&unassignment.CourierID,
-		&unassignment.OrderID,
+		&link.CourierID,
+		&link.OrderID,
 	)
 	if err != nil {
-		return model.DeliveryUnassignment{}, err
+		return model.DeliveryOrderLink{}, err
 	}
 
-	return unassignment, nil
+	return link, nil
+}
+
+func (r *DeliveryRepository) FindDeliveryAssignmentByOrderID(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID string,
+) (model.DeliveryAssignment, error) {
+	query := `
+		SELECT d.courier_id, d.order_id, c.transport_type, d.deadline
+		FROM delivery d
+		JOIN couriers c ON c.id = d.courier_id
+		WHERE d.order_id = $1
+		FOR UPDATE
+	`
+
+	var assignment model.DeliveryAssignment
+
+	err := tx.QueryRow(ctx, query, orderID).Scan(
+		&assignment.CourierID,
+		&assignment.OrderID,
+		&assignment.TransportType,
+		&assignment.Deadline,
+	)
+	if err != nil {
+		return model.DeliveryAssignment{}, err
+	}
+
+	return assignment, nil
 }
 
 func (r *DeliveryRepository) DeleteDelivery(ctx context.Context, tx pgx.Tx, orderID string) error {
@@ -152,4 +180,9 @@ func (r *DeliveryRepository) ReleaseExpiredDeliveries(ctx context.Context) (int6
 	}
 
 	return tag.RowsAffected(), nil
+}
+
+func (r *DeliveryRepository) LockOrder(ctx context.Context, tx pgx.Tx, orderID string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, orderID)
+	return err
 }

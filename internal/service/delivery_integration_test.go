@@ -5,11 +5,11 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
+	"testing"
+
 	"service-courier/internal/model"
 	"service-courier/internal/repository"
 	"service-courier/internal/testutil"
-	"testing"
 )
 
 func TestDeliveryService_AssignAndUnassign(t *testing.T) {
@@ -97,8 +97,8 @@ func TestDeliveryService_AssignNoAvailableCouriers(t *testing.T) {
 	const orderID = "8e6f9097-7c2e-4d84-ba28-0f3b5521a09c"
 
 	_, err := deliveryService.Assign(context.Background(), orderID)
-	if !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("expected pgx.ErrNoRows, got %v", err)
+	if !errors.Is(err, ErrNoAvailableCouriers) {
+		t.Fatalf("expected ErrNoAvailableCouriers, got %v", err)
 	}
 }
 
