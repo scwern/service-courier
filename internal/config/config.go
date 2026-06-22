@@ -10,12 +10,22 @@ import (
 
 type Config struct {
 	HTTP         HTTPConfig
+	Metrics      MetricsConfig
+	Health       HealthConfig
 	Postgres     PostgresConfig
 	OrderService OrderServiceConfig
 	Kafka        KafkaConfig
 }
 
 type HTTPConfig struct {
+	Port string `validate:"required"`
+}
+
+type MetricsConfig struct {
+	Port string `validate:"required"`
+}
+
+type HealthConfig struct {
 	Port string `validate:"required"`
 }
 
@@ -48,6 +58,12 @@ func Load() (Config, error) {
 	cfg := Config{
 		HTTP: HTTPConfig{
 			Port: getEnv("PORT", "3000"),
+		},
+		Metrics: MetricsConfig{
+			Port: getEnv("METRICS_PORT", "9091"),
+		},
+		Health: HealthConfig{
+			Port: getEnv("HEALTH_PORT", "9093"),
 		},
 		Postgres: PostgresConfig{
 			Host:     os.Getenv("POSTGRES_HOST"),

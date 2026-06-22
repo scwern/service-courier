@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"github.com/joho/godotenv"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
+	"time"
+
 	"service-courier/internal/config"
 	"service-courier/internal/consumer/kafka"
 	"service-courier/internal/db"
@@ -17,8 +19,8 @@ import (
 	"service-courier/internal/server"
 	"service-courier/internal/service"
 	"service-courier/internal/worker/expireddelivery"
-	"syscall"
-	"time"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
@@ -71,18 +73,39 @@ func main() {
 	}
 	defer orderConsumer.Close()
 
-	router := server.NewRouter(courierHandler, deliveryHandler)
+	apiRouter := server.NewRouter(courierHandler, deliveryHandler)
+	metricsRouter := server.NewMetricsRouter()
+	healthRouter := server.NewHealthRouter()
 
-	srv := &http.Server{
+	apiServer := &http.Server{
 		Addr:    ":" + cfg.HTTP.Port,
-		Handler: router,
+		Handler: apiRouter,
 	}
 
-	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatal(err)
-		}
-	}()
+	metricsServer := &http.Server{
+		Addr:    ":" + cfg.Metrics.Port,
+		Handler: metricsRouter,
+	}
+
+	healthServer := &http.Server{
+		Addr:    ":" + cfg.Health.Port,
+		Handler: healthRouter,
+	}
+
+	startServer := func(name string, srv *http.Server) {
+		go func() {
+			log.Printf("%s server listening on %s", name, srv.Addr)
+
+			if err := srv.ListenAndServe(); err != nil &&
+				!errors.Is(err, http.ErrServerClosed) {
+				log.Printf("%s server error: %v", name, err)
+			}
+		}()
+	}
+
+	startServer("api", apiServer)
+	startServer("metrics", metricsServer)
+	startServer("health", healthServer)
 
 	appCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -110,7 +133,15 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Fatal(err)
+	servers := []*http.Server{
+		apiServer,
+		metricsServer,
+		healthServer,
+	}
+
+	for _, srv := range servers {
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("server shutdown error addr=%s: %v", srv.Addr, err)
+		}
 	}
 }
