@@ -4,10 +4,9 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"service-courier/internal/metrics"
 	"sync"
 	"time"
-
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 type bucket struct {
@@ -21,18 +20,6 @@ type RateLimiter struct {
 	buckets  map[string]*bucket
 	rate     float64
 	capacity float64
-}
-
-var rateLimitExceededTotal = prometheus.NewCounterVec(
-	prometheus.CounterOpts{
-		Name: "rate_limit_exceeded_total",
-		Help: "Total number of requests rejected by the rate limiter",
-	},
-	[]string{"method", "path"},
-)
-
-func init() {
-	prometheus.MustRegister(rateLimitExceededTotal)
 }
 
 func NewRateLimiter(rate, capacity int) *RateLimiter {
@@ -85,7 +72,7 @@ func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 		if !l.Allow(clientID) {
 			path := routePattern(r)
 
-			rateLimitExceededTotal.WithLabelValues(
+			metrics.RateLimitExceededTotal.WithLabelValues(
 				r.Method,
 				path,
 			).Inc()
