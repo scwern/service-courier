@@ -48,7 +48,9 @@ func (g *Gateway) GetOrders(ctx context.Context, from time.Time) ([]model.Order,
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("get orders: unexpected status %d", resp.StatusCode)
@@ -72,7 +74,9 @@ func (g *Gateway) GetOrder(ctx context.Context, orderID string) (model.Order, er
 	if err != nil {
 		return model.Order{}, err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	if resp.StatusCode != http.StatusOK {
 		return model.Order{}, fmt.Errorf("get order: unexpected status %d", resp.StatusCode)
@@ -116,7 +120,7 @@ func (g *Gateway) doRequestWithRetry(
 			lastErr = err
 		} else {
 			lastErr = fmt.Errorf("temporary gateway status: %d", resp.StatusCode)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 		}
 
 		if attempt == maxAttempts {

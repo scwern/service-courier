@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -26,13 +27,20 @@ import (
 
 func main() {
 	log.SetOutput(os.Stdout)
+
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
 	if err := godotenv.Load(); err != nil {
 		log.Println(".env file not found, using environment variables")
 	}
 
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	metrics.Register()
@@ -42,7 +50,7 @@ func main() {
 
 	pool, err := db.NewPostgresPool(dbCtx, cfg.Postgres)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("connect postgres: %w", err)
 	}
 	defer pool.Close()
 
@@ -72,9 +80,13 @@ func main() {
 		orderEventService,
 	)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("create order consumer: %w", err)
 	}
-	defer orderConsumer.Close()
+	defer func() {
+		if err := orderConsumer.Close(); err != nil {
+			log.Printf("close order consumer: %v", err)
+		}
+	}()
 
 	apiRouter := server.NewRouter(courierHandler, deliveryHandler)
 	metricsRouter := server.NewMetricsRouter()
@@ -147,4 +159,6 @@ func main() {
 			log.Printf("server shutdown error addr=%s: %v", srv.Addr, err)
 		}
 	}
+
+	return nil
 }

@@ -2,10 +2,12 @@ package repository
 
 import (
 	"context"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"service-courier/internal/model"
-	"time"
 )
 
 type DeliveryRepository struct {
@@ -148,7 +150,9 @@ func (r *DeliveryRepository) ReleaseExpiredDeliveries(ctx context.Context) (int6
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	updateQuery := `
 		UPDATE couriers
