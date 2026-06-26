@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"service-courier/internal/metrics"
 	"strings"
 	"time"
 
 	"service-courier/internal/model"
-
-	"github.com/prometheus/client_golang/prometheus"
 )
 
 const (
@@ -21,18 +20,6 @@ const (
 	maxAttempts = 3
 	baseDelay   = 150 * time.Millisecond
 )
-
-var gatewayRetriesTotal = prometheus.NewCounterVec(
-	prometheus.CounterOpts{
-		Name: "gateway_retries_total",
-		Help: "Total number of retries when calling external services",
-	},
-	[]string{"service", "reason"},
-)
-
-func init() {
-	prometheus.MustRegister(gatewayRetriesTotal)
-}
 
 type Gateway struct {
 	client  *http.Client
@@ -141,7 +128,7 @@ func (g *Gateway) doRequestWithRetry(
 			return nil, err
 		}
 
-		gatewayRetriesTotal.WithLabelValues(
+		metrics.GatewayRetriesTotal.WithLabelValues(
 			"service-order",
 			retryReason(err, resp),
 		).Inc()

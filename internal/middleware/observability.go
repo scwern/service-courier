@@ -3,36 +3,12 @@ package middleware
 import (
 	"log"
 	"net/http"
+	"service-courier/internal/metrics"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/prometheus/client_golang/prometheus"
 )
-
-var (
-	httpRequestsTotal = prometheus.NewCounterVec(
-		prometheus.CounterOpts{
-			Name: "http_requests_total",
-			Help: "Total number of HTTP requests",
-		},
-		[]string{"method", "path", "status"},
-	)
-
-	httpRequestDuration = prometheus.NewHistogramVec(
-		prometheus.HistogramOpts{
-			Name:    "http_request_duration_seconds",
-			Help:    "Duration of HTTP requests.",
-			Buckets: prometheus.DefBuckets,
-		},
-		[]string{"method", "path"},
-	)
-)
-
-func init() {
-	prometheus.MustRegister(httpRequestsTotal)
-	prometheus.MustRegister(httpRequestDuration)
-}
 
 type statusRecorder struct {
 	http.ResponseWriter
@@ -59,13 +35,13 @@ func Observability(next http.Handler) http.Handler {
 		status := strconv.Itoa(recorder.status)
 		path := routePattern(r)
 
-		httpRequestsTotal.WithLabelValues(
+		metrics.HTTPRequestsTotal.WithLabelValues(
 			r.Method,
 			path,
 			status,
 		).Inc()
 
-		httpRequestDuration.WithLabelValues(
+		metrics.HTTPRequestDuration.WithLabelValues(
 			r.Method,
 			path,
 		).Observe(duration.Seconds())
