@@ -50,7 +50,9 @@ func (h *CourierHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(courier)
+	if err := json.NewEncoder(w).Encode(courier); err != nil {
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+	}
 }
 
 func (h *CourierHandler) GetAllCouriers(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +63,9 @@ func (h *CourierHandler) GetAllCouriers(w http.ResponseWriter, r *http.Request) 
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(couriers)
+	if err := json.NewEncoder(w).Encode(couriers); err != nil {
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+	}
 }
 
 func (h *CourierHandler) CreateCourier(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +101,9 @@ func (h *CourierHandler) CreateCourier(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(createdCourier)
+	if err := json.NewEncoder(w).Encode(createdCourier); err != nil {
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+	}
 }
 
 func (h *CourierHandler) UpdateCourier(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +139,7 @@ func (h *CourierHandler) UpdateCourier(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(updatedCourier)
-
+	if err := json.NewEncoder(w).Encode(updatedCourier); err != nil {
+		http.Error(w, "failed to encode response", http.StatusInternalServerError)
+	}
 }

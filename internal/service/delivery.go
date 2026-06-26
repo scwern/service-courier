@@ -46,7 +46,9 @@ func (s *DeliveryService) Assign(ctx context.Context, orderID string) (model.Del
 	if err != nil {
 		return model.DeliveryAssignment{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	if err := s.repo.LockOrder(ctx, tx, orderID); err != nil {
 		return model.DeliveryAssignment{}, err
@@ -97,7 +99,9 @@ func (s *DeliveryService) Unassign(ctx context.Context, orderID string) (model.D
 	if err != nil {
 		return model.DeliveryOrderLink{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	unassignment, err := s.repo.FindDeliveryForUpdate(ctx, tx, orderID)
 	if err != nil {
@@ -132,7 +136,9 @@ func (s *DeliveryService) Complete(ctx context.Context, orderID string) (model.D
 	if err != nil {
 		return model.DeliveryOrderLink{}, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	link, err := s.repo.FindDeliveryForUpdate(ctx, tx, orderID)
 	if err != nil {

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
@@ -13,5 +14,7 @@ func Ping(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Write(msg)
+	if _, err := w.Write(msg); err != nil {
+		log.Printf("write ping response: %v", err)
+	}
 }

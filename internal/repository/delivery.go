@@ -148,7 +148,9 @@ func (r *DeliveryRepository) ReleaseExpiredDeliveries(ctx context.Context) (int6
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
 
 	updateQuery := `
 		UPDATE couriers
