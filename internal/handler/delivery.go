@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/go-playground/validator/v10"
 	"net/http"
 	"service-courier/internal/dto"
 	"service-courier/internal/model"
 	"service-courier/internal/service"
+
+	"github.com/go-playground/validator/v10"
 )
 
 type DeliveryService interface {

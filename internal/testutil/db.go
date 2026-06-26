@@ -3,15 +3,17 @@ package testutil
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
-	"path/filepath"
-	"runtime"
+
 	"service-courier/internal/config"
 	"service-courier/internal/db"
-	"testing"
-	"time"
 )
 
 const (

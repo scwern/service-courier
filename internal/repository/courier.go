@@ -2,7 +2,9 @@ package repository
 
 import (
 	"context"
+
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"service-courier/internal/model"
 )
 

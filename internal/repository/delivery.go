@@ -2,10 +2,12 @@ package repository
 
 import (
 	"context"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
 	"service-courier/internal/model"
-	"time"
 )
 
 type DeliveryRepository struct {

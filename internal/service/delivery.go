@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"service-courier/internal/model"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"service-courier/internal/model"
 )
 
 var (
