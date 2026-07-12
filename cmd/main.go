@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -91,6 +92,7 @@ func run() error {
 	apiRouter := server.NewRouter(courierHandler, deliveryHandler)
 	metricsRouter := server.NewMetricsRouter()
 	healthRouter := server.NewHealthRouter()
+	pprofRouter := server.NewPprofRouter()
 
 	apiServer := &http.Server{
 		Addr:    ":" + cfg.HTTP.Port,
@@ -107,6 +109,11 @@ func run() error {
 		Handler: healthRouter,
 	}
 
+	pprofServer := &http.Server{
+		Addr:    net.JoinHostPort(cfg.Pprof.Host, cfg.Pprof.Port),
+		Handler: pprofRouter,
+	}
+
 	startServer := func(name string, srv *http.Server) {
 		go func() {
 			log.Printf("%s server listening on %s", name, srv.Addr)
@@ -121,6 +128,7 @@ func run() error {
 	startServer("api", apiServer)
 	startServer("metrics", metricsServer)
 	startServer("health", healthServer)
+	startServer("pprof", pprofServer)
 
 	appCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -152,6 +160,7 @@ func run() error {
 		apiServer,
 		metricsServer,
 		healthServer,
+		pprofServer,
 	}
 
 	for _, srv := range servers {
